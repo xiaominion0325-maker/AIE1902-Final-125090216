@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>股票数据上传与ARIMA滚动预测</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            padding: 40px;
+            max-width: 900px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 24px;
+        }
+
+        .upload-area {
+            border: 2px dashed #ddd;
+            border-radius: 10px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #fafafa;
+        }
+
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .upload-area.dragover {
+            border-color: #667eea;
+            background: #e8edff;
+            transform: scale(1.02);
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+            color: #667eea;
+        }
+
+        .upload-text {
+            font-size: 16px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .upload-hint {
+            font-size: 14px;
+            color: #999;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result {
+            margin-top: 25px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .result.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+
+        .result.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+
+        .result.show {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .sample-data {
+            margin-top: 15px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .sample-data h4 {
+            margin-bottom: 8px;
+            color: #333;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .data-table th, .data-table td {
+            padding: 4px 8px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .data-table th {
+            background: #e9ecef;
+            font-weight: bold;
+        }
+
+        .prediction {
+            margin-top: 20px;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 10px;
+            color: white;
+            text-align: center;
+            display: none;
+        }
+
+        .prediction.show {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .prediction h3 {
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+
+        .prediction-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        .prediction-index {
+            font-size: 14px;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+
+        .requirements {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff3cd;
+            border: 1px solid #ffeeba;
+            border-radius: 8px;
+        }
+
+        .requirements h4 {
+            color: #856404;
+            margin-bottom: 10px;
+        }
+
+        .requirements ul {
+            color: #856404;
+            padding-left: 20px;
+            font-size: 14px;
+        }
+
+        .requirements li {
+            margin-bottom: 5px;
+        }
+
+        .optional {
+            color: #6c757d;
+            font-style: italic;
+        }
+
+        .model-info {
+            margin-top: 15px;
+            padding: 10px;
+            background: #e7f3ff;
+            border: 1px solid #b6d4fe;
+            border-radius: 5px;
+            font-size: 13px;
+            color: #084298;
+            text-align: center;
+        }
+
+        .rolling-container {
+            margin-top: 25px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .rolling-container.show {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .rolling-container h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .split-info {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .split-info span {
+            background: #e9ecef;
+            padding: 8px 16px;
+            border-radius: 20px;
+        }
+
+        .rolling-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .stat-card .label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .stat-card .value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .rolling-table-container {
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        .rolling-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .rolling-table th, .rolling-table td {
+            padding: 6px 10px;
+            text-align: right;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .rolling-table th {
+            background: #e9ecef;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .rolling-table td:first-child {
+            text-align: center;
+        }
+
+        .diff {
+            color: #666;
+            font-style: italic;
+        }
+
+        .diff.positive {
+            color: #28a745;
+        }
+
+        .diff.negative {
+            color: #dc3545;
+        }
+
+        .download-btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .download-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(40, 167, 69, 0.4);
+        }
+
+        .download-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #downloadForm {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 股票数据上传与ARIMA滚动预测</h1>
+        
+        <div class="model-info">
+            使用 ARIMA(1,1,1) 模型进行时间序列预测 | 前80%训练，后20%滚动预测
+        </div>
+
+        <div class="requirements">
+            <h4>📋 文件要求</h4>
+            <ul>
+                <li>文件格式: .xlsx</li>
+                <li>必须包含 Sheet1</li>
+                <li>Sheet1 中必须有名为 'y' 的列（股票每天的对数收盘价）</li>
+                <li>数据从上到下时间依次往后推</li>
+                <li><strong>至少需要25条数据</strong>进行滚动预测（80%训练，20%测试）</li>
+                <li><span class="optional">可选：'date' 列（与y列每个数据对应的日期）</span></li>
+            </ul>
+        </div>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <div class="upload-text">点击或拖拽文件到此处上传</div>
+            <div class="upload-hint">支持 .xlsx 格式</div>
+        </div>
+        <input type="file" id="fileInput" accept=".xlsx">
+
+        <button class="btn" id="uploadBtn" disabled>上传文件</button>
+
+        <div class="result" id="result">
+            <p id="resultMessage"></p>
+            <div class="sample-data" id="sampleData" style="display: none;">
+                <h4>📈 数据预览:</h4>
+                <table class="data-table" id="dataTable">
+                    <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th id="dateHeader" style="display: none;">日期</th>
+                            <th>对数收盘价 (y)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="rolling-container" id="rollingContainer">
+            <h3>🔄 滚动预测结果（测试集）</h3>
+            <div class="split-info">
+                <span>📊 训练集: <strong id="trainCount">-</strong> 条</span>
+                <span>🧪 测试集: <strong id="testCount">-</strong> 条</span>
+            </div>
+            <div class="rolling-stats">
+                <div class="stat-card">
+                    <div class="label">平均绝对误差 (MAE)</div>
+                    <div class="value" id="mae">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">均方根误差 (RMSE)</div>
+                    <div class="value" id="rmse">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">平均百分比误差</div>
+                    <div class="value" id="mape">-</div>
+                </div>
+            </div>
+            <div class="rolling-table-container">
+                <table class="rolling-table">
+                    <thead>
+                        <tr>
+                            <th>测试点</th>
+                            <th>实际值</th>
+                            <th>预测值</th>
+                            <th>误差</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rollingBody"></tbody>
+                </table>
+            </div>
+            <button class="download-btn" id="downloadBtn" disabled>💾 下载测试集预测结果 (xlsx)</button>
+        </div>
+
+        <div class="prediction" id="prediction">
+            <h3>🔮 最终预测结果</h3>
+            <div class="prediction-index" id="predictionIndex">第 N+1 个数据点</div>
+            <div class="prediction-value" id="predictionValue">--</div>
+        </div>
+    </div>
+
+    <form id="downloadForm" method="POST" action="/download_predictions">
+        <input type="hidden" name="predictions_json" id="predictionsJson">
+        <input type="hidden" name="has_date" id="hasDateInput">
+        <input type="hidden" name="test_dates_json" id="testDatesJson">
+    </form>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const result = document.getElementById('result');
+        const resultMessage = document.getElementById('resultMessage');
+        const sampleData = document.getElementById('sampleData');
+        const dataTable = document.getElementById('dataTable');
+        const dataBody = document.getElementById('dataBody');
+        const dateHeader = document.getElementById('dateHeader');
+        const prediction = document.getElementById('prediction');
+        const predictionValue = document.getElementById('predictionValue');
+        const predictionIndex = document.getElementById('predictionIndex');
+        const rollingContainer = document.getElementById('rollingContainer');
+        const trainCount = document.getElementById('trainCount');
+        const testCount = document.getElementById('testCount');
+        const maeEl = document.getElementById('mae');
+        const rmseEl = document.getElementById('rmse');
+        const mapeEl = document.getElementById('mape');
+        const rollingBody = document.getElementById('rollingBody');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const downloadForm = document.getElementById('downloadForm');
+        const predictionsJson = document.getElementById('predictionsJson');
+        const hasDateInput = document.getElementById('hasDateInput');
+        const testDatesJson = document.getElementById('testDatesJson');
+
+        let selectedFile = null;
+        let currentPredictions = null;
+        let currentHasDate = false;
+        let currentTestDates = null;
+
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.name.toLowerCase().endsWith('.xlsx')) {
+                showResult(false, '请上传xlsx格式的文件');
+                return;
+            }
+            
+            selectedFile = file;
+            uploadBtn.disabled = false;
+            uploadArea.style.borderColor = '#667eea';
+            uploadArea.innerHTML = `
+                <div class="upload-icon">✅</div>
+                <div class="upload-text">已选择: ${file.name}</div>
+                <div class="upload-hint">文件大小: ${(file.size / 1024).toFixed(2)} KB</div>
+            `;
+        }
+
+        function calculateMetrics(predictions, actual) {
+            const validPairs = predictions.filter((p, i) => p !== null && p !== undefined && !isNaN(p));
+            const validActual = actual.filter((_, i) => predictions[i] !== null && predictions[i] !== undefined && !isNaN(predictions[i]));
+            
+            if (validPairs.length === 0) return { mae: 0, rmse: 0, mape: 0 };
+            
+            const errors = validPairs.map((p, i) => Math.abs(p - validActual[i]));
+            const squaredErrors = validPairs.map((p, i) => Math.pow(p - validActual[i], 2));
+            const percentErrors = validPairs.map((p, i) => Math.abs((p - validActual[i]) / validActual[i]) * 100);
+            
+            const mae = errors.reduce((a, b) => a + b, 0) / errors.length;
+            const rmse = Math.sqrt(squaredErrors.reduce((a, b) => a + b, 0) / squaredErrors.length);
+            const mape = percentErrors.reduce((a, b) => a + b, 0) / percentErrors.length;
+            
+            return { mae, rmse, mape };
+        }
+
+        uploadBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = '上传中...';
+            prediction.classList.remove('show');
+            rollingContainer.classList.remove('show');
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    showResult(true, data.message);
+                    
+                    if (data.sample_data) {
+                        sampleData.style.display = 'block';
+                        
+                        if (data.has_date && data.sample_dates) {
+                            dateHeader.style.display = 'table-cell';
+                            dataBody.innerHTML = data.sample_data.map((val, idx) => 
+                                `<tr>
+                                    <td>${idx + 1}</td>
+                                    <td>${data.sample_dates[idx]}</td>
+                                    <td>${val}</td>
+                                </tr>`
+                            ).join('');
+                        } else {
+                            dateHeader.style.display = 'none';
+                            dataBody.innerHTML = data.sample_data.map((val, idx) => 
+                                `<tr>
+                                    <td>${idx + 1}</td>
+                                    <td>${val}</td>
+                                </tr>`
+                            ).join('');
+                        }
+                    }
+                    
+                    if (data.has_rolling && data.predictions && data.actual_values) {
+                        trainCount.textContent = data.train_length;
+                        testCount.textContent = data.test_length;
+                        
+                        const metrics = calculateMetrics(data.predictions, data.actual_values);
+                        maeEl.textContent = metrics.mae.toFixed(6);
+                        rmseEl.textContent = metrics.rmse.toFixed(6);
+                        mapeEl.textContent = metrics.mape.toFixed(2) + '%';
+                        
+                        rollingBody.innerHTML = data.predictions.map((pred, idx) => {
+                            const actual = data.actual_values[idx];
+                            const error = pred !== null && pred !== undefined ? (pred - actual).toFixed(6) : '-';
+                            const errorClass = pred !== null && pred !== undefined 
+                                ? (pred >= actual ? 'positive' : 'negative') 
+                                : '';
+                            return `<tr>
+                                <td>${idx + 1}</td>
+                                <td>${actual.toFixed(6)}</td>
+                                <td>${pred !== null && pred !== undefined ? pred.toFixed(6) : '-'}</td>
+                                <td class="diff ${errorClass}">${error}</td>
+                            </tr>`;
+                        }).join('');
+                        
+                        rollingContainer.classList.add('show');
+                        downloadBtn.disabled = false;
+                        
+                        currentPredictions = data.predictions;
+                        currentHasDate = data.has_date;
+                        currentTestDates = data.test_dates;
+                    }
+                    
+                    if (data.prediction !== undefined && data.prediction !== null) {
+                        predictionValue.textContent = data.prediction.toFixed(6);
+                        if (data.has_date) {
+                            predictionIndex.textContent = `预测第 ${data.prediction_index} 天的对数收盘价`;
+                        } else {
+                            predictionIndex.textContent = `第 ${data.prediction_index} 个数据点 (N+1)`;
+                        }
+                        prediction.classList.add('show');
+                    }
+                } else {
+                    showResult(false, data.message);
+                    prediction.classList.remove('show');
+                    rollingContainer.classList.remove('show');
+                }
+            } catch (error) {
+                showResult(false, '上传失败，请重试');
+                prediction.classList.remove('show');
+                rollingContainer.classList.remove('show');
+            } finally {
+                uploadBtn.textContent = '上传文件';
+                uploadBtn.disabled = false;
+            }
+        });
+
+        function showResult(success, message) {
+            result.className = `result ${success ? 'success' : 'error'} show`;
+            resultMessage.textContent = message;
+            sampleData.style.display = 'none';
+        }
+
+        downloadBtn.addEventListener('click', () => {
+            if (!currentPredictions) {
+                alert('没有可用的预测数据，请先上传文件');
+                return;
+            }
+            
+            predictionsJson.value = JSON.stringify(currentPredictions);
+            hasDateInput.value = currentHasDate ? 'true' : 'false';
+            testDatesJson.value = currentTestDates ? JSON.stringify(currentTestDates) : '';
+            
+            downloadForm.submit();
+        });
+    </script>
+</body>
+</html>
